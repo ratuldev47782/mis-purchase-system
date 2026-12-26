@@ -159,9 +159,21 @@ function BillForm({ kind, bill, suppliers, categories, applicants, nextBillNo, r
 
   const [remarks, setRemarks] = useState(bill && kind === 'resolutionA' ? bill.resolution?.remarks || '' : src?.remarks || '');
 
-  const [pay, setPay] = useState({
-    advancePaid: bill?.application && kind === 'application' && src ? src.advancePaid : (src && kind === 'resolutionB' ? src.advancePaid : ''),
-    paymentDate: src?.paymentDate || '', settleDate: src?.settleDate || '', budgetAccount: src?.budgetAccount || '', budgetRemaining: src?.budgetRemaining || '',
+  const [pay, setPay] = useState(() => {
+    // For a saved doc where advance was same as total, keep it "auto" (empty) so it
+    // recalculates when qty/amount changes. If it was a different (partial) advance, keep it.
+    let adv = '';
+    if (bill?.application && kind === 'application' && src) {
+      const wasAuto = Number(src.advancePaid) === Number(src.total);
+      adv = wasAuto ? '' : (src.advancePaid ?? '');
+    } else if (src && kind === 'resolutionB') {
+      const wasAuto = Number(src.advancePaid) === Number(src.total);
+      adv = wasAuto ? '' : (src.advancePaid ?? '');
+    }
+    return {
+      advancePaid: adv,
+      paymentDate: src?.paymentDate || '', settleDate: src?.settleDate || '', budgetAccount: src?.budgetAccount || '', budgetRemaining: src?.budgetRemaining || '',
+    };
   });
   const [err, setErr] = useState(''); const [busy, setBusy] = useState(false);
 
