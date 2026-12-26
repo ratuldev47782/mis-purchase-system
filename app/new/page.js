@@ -14,14 +14,14 @@ const blank = () => ({ particulars: '', unit: '', qty: '', unitPrice: '', catego
 const blankComment = () => ({ isComment: true, particulars: '', unit: '', qty: '', unitPrice: '', categoryId: '' });
 const extraInit = (x) => ({ on: !!(x && x.on), mode: (x && x.mode) || 'amount', value: x && x.value ? x.value : '' });
 const n0 = (v) => Number(v) || 0;
-const MAX_GOODS = 9;
+const MAX_GOODS = 30;
 
 /* ---------------- Theme: Flat Teal & Zinc (Tailwind only) ---------------- */
 const FOCUS = 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-700/40';
 const CARD = 'rounded-md border border-zinc-300 bg-white';
 const TITLE = 'text-[11px] font-medium uppercase tracking-wide text-zinc-500';
 const LBL = 'block text-xs font-medium text-zinc-700';
-const INPUT = 'mt-1 w-full rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 outline-none focus:border-teal-700 focus:ring-2 focus:ring-teal-700/25 disabled:bg-zinc-50 disabled:text-zinc-500';
+const INPUT = 'mt-1 h-10 w-full min-w-0 rounded-md border border-zinc-300 bg-white px-3 text-base text-zinc-900 outline-none placeholder:text-zinc-400 focus:border-teal-700 focus:ring-2 focus:ring-teal-700/25 disabled:bg-zinc-50 disabled:text-zinc-500 sm:text-sm';
 const BTN = `inline-flex h-9 items-center justify-center whitespace-nowrap rounded-md border px-4 text-[13px] font-medium disabled:cursor-not-allowed disabled:opacity-60 ${FOCUS}`;
 const BTN_PRI = `${BTN} border-teal-800 bg-teal-800 text-white hover:bg-teal-900`;
 const BTN_SEC = `${BTN} border-zinc-300 bg-white text-zinc-700 hover:bg-zinc-50`;
@@ -231,7 +231,7 @@ function BillForm({ kind, bill, suppliers, categories, applicants, nextBillNo, r
   };
   const edit = {
     side: isRes ? 'resolution' : 'application', lock: lockHead, head, setHead, pay, setPay, applicants,
-    items, setItem, goodsCount,
+    items, setItem, goodsCount, maxGoods: MAX_GOODS,
     // goods rows: max 9. Comment rows: unlimited, not counted.
     addRow: () => goodsCount < MAX_GOODS && setItems([...items, blank()]),
     addComment: () => setItems([...items, blankComment()]),
@@ -245,7 +245,7 @@ function BillForm({ kind, bill, suppliers, categories, applicants, nextBillNo, r
   return (
     <form
       onSubmit={submit}
-      className="grid gap-3 xl:grid-cols-[minmax(0,1fr)_17rem] xl:items-start print:block"
+      className="grid gap-3 xl:grid-cols-[minmax(0,1fr)_20rem] xl:items-start print:block"
     >
       {/* LEFT: the paper / excel style form */}
       <div className="min-w-0">
@@ -259,12 +259,12 @@ function BillForm({ kind, bill, suppliers, categories, applicants, nextBillNo, r
       </div>
 
       {/* RIGHT: ledger / summary info + actions (not printed) */}
-      <aside className={`noprint ${CARD} p-3 xl:sticky xl:top-3 xl:max-h-[calc(100vh-1.5rem)] xl:overflow-y-auto`}>
+      <aside className={`noprint ${CARD} min-w-0 p-3 xl:sticky xl:top-3 xl:max-h-[calc(100vh-1.5rem)] xl:overflow-y-auto`}>
         <div className={`mb-2.5 ${TITLE}`}>
           Ledger / Summary info
         </div>
 
-        <div className="space-y-2.5">
+        <div className="grid grid-cols-1 items-start gap-3 md:grid-cols-2 xl:grid-cols-1 [&>*]:min-w-0">
           <label className={LBL}>File Name
             <input
               disabled={lockHead}
@@ -318,25 +318,30 @@ function BillForm({ kind, bill, suppliers, categories, applicants, nextBillNo, r
             {invoices.length === 0 && (
               <div className="text-[11px] text-zinc-500">No invoice added. You can add multiple invoices and amounts.</div>
             )}
-            <div className="space-y-1.5">
+            <div className="space-y-2">
               {invoices.map((inv, i) => (
-                <div key={i} className="grid grid-cols-[minmax(0,1fr)_6.5rem_auto] items-center gap-1.5">
+                <div key={i} className="rounded-md border border-zinc-200 bg-white p-2">
                   <input
                     className={INPUT.replace('mt-1 ', '')}
                     placeholder={`Invoice no ${i + 1}`}
+                    aria-label={`Invoice no ${i + 1}`}
                     value={inv.invoiceNo}
                     onChange={(e) => setInv(i, 'invoiceNo', e.target.value)}
                   />
-                  <input
-                    className={INPUT.replace('mt-1 ', '')}
-                    type="number"
-                    min="0"
-                    step="0.01"
-                    placeholder="Amount"
-                    value={inv.amount}
-                    onChange={(e) => setInv(i, 'amount', e.target.value)}
-                  />
-                  <button type="button" className="text-xs font-medium text-red-700 hover:underline" onClick={() => delInv(i)} title="Remove">Remove</button>
+                  <div className="mt-2 flex items-center gap-2">
+                    <input
+                      className={`${INPUT.replace('mt-1 ', '')} flex-1 text-right tabular-nums`}
+                      type="number"
+                      inputMode="decimal"
+                      min="0"
+                      step="0.01"
+                      placeholder="Amount"
+                      aria-label={`Amount ${i + 1}`}
+                      value={inv.amount}
+                      onChange={(e) => setInv(i, 'amount', e.target.value)}
+                    />
+                    <button type="button" className="h-10 shrink-0 rounded-md px-2 text-xs font-medium text-red-700 hover:bg-red-50" onClick={() => delInv(i)}>Remove</button>
+                  </div>
                 </div>
               ))}
             </div>
@@ -363,7 +368,7 @@ function BillForm({ kind, bill, suppliers, categories, applicants, nextBillNo, r
           <div className="mt-3 rounded-md border border-l-4 border-zinc-300 border-l-red-700 bg-white px-3 py-2 text-xs text-red-700">{err}</div>
         )}
 
-        <div className="mt-3 flex gap-2 border-t border-zinc-200 pt-3">
+        <div className="sticky -bottom-3 -mx-3 -mb-3 mt-3 flex gap-2 border-t border-zinc-200 bg-white p-3">
           <button disabled={busy} className={`${BTN_PRI} flex-1`}>{busy ? 'Saving...' : 'Save'}</button>
           <a className={`${BTN_SEC} flex-1`} href={bill ? '/bill/' + bill.billNo : '/summary'}>Cancel</a>
         </div>

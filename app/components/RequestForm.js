@@ -21,7 +21,10 @@ export { paperFromBill, paperRows, dmy } from '@/lib/paper';
 const CSS = `
 .rf-wrap{overflow-x:auto;padding:4px}
 .rf-wrap.rf-view{overflow:visible}
-.rf-view .rf-sheet{width:210mm;max-width:none;min-width:0;height:297mm;padding:7mm 10mm;margin:0 auto;overflow:hidden}
+.rf-view .rf-sheet{width:210mm;max-width:none;min-width:0;height:297mm;padding:7mm 10mm;margin:0 auto;overflow:hidden;border:0}
+.rf-view .rf-tbl th,.rf-view .rf-tbl td{height:23px}
+.rf-view .rf-tbl th{height:19px}
+.rf-view .rf-rembox{height:62px}
 .rf-sheet{font-family:'Times New Roman',Times,serif;color:#000;background:#fff;width:100%;max-width:210mm;min-width:780px;margin:0 auto;padding:10mm;font-size:13px;border:1px solid #bbb;box-shadow:0 2px 10px rgba(0,0,0,.12);-webkit-print-color-adjust:exact;print-color-adjust:exact}
 .rf-sheet *{box-sizing:border-box}
 .rf-sheet b,.rf-sheet .b{font-weight:700}
@@ -58,7 +61,7 @@ const CSS = `
 .rf-tbl .cm{vertical-align:top;white-space:pre-wrap;font-size:11.5px;line-height:15px;padding:3px 4px}
 .rf-tbl .thick td{border-top:2px solid #000}
 .rf-tbl .tot td{font-size:11.5px;height:24px;white-space:nowrap}
-.rf-tbl .tot td.sm{font-size:10px;white-space:normal;line-height:1.05}
+.rf-tbl .tot td.sm{font-size:9px;white-space:nowrap;padding:1px 2px}
 .rf-pay{display:flex;justify-content:space-between;gap:16px;margin-top:14px;font-weight:700;font-size:12px;align-items:baseline}
 .rf-pay .grp{display:flex;align-items:baseline;gap:6px;flex:1}
 .rf-pay span{white-space:nowrap}
@@ -90,14 +93,14 @@ const CSS = `
 .rf-xt select{width:80px;flex:none}
 .rf-xt input[type=text]{width:50px;border-bottom:1px solid #00f!important}
 @media print{
-  /* print ONLY the sheet, pinned to the page corner, whatever layout / scroll boxes surround it */
+  /* print ONLY the sheet, pinned to the page, whatever layout / scroll boxes surround it */
   html,body{background:#fff!important;margin:0!important;padding:0!important;width:210mm!important;height:296mm!important;overflow:hidden!important}
   body *{visibility:hidden!important}
   .rf-sheet,.rf-sheet *{visibility:visible!important}
   *:has(> .rf-wrap),*:has(.rf-sheet){overflow:visible!important}
   .noprint{display:none!important}
   .rf-wrap{padding:0!important;margin:0!important;overflow:visible!important}
-  .rf-sheet{position:fixed!important;left:0!important;top:0!important;border:0!important;box-shadow:none!important;width:210mm!important;max-width:none!important;min-width:0!important;height:296mm!important;margin:0!important;padding:7mm 10mm!important;overflow:hidden!important;zoom:1!important;page-break-inside:avoid;break-inside:avoid}
+  .rf-sheet{position:fixed!important;left:0!important;right:0!important;top:0!important;margin:0 auto!important;border:0!important;box-shadow:none!important;width:210mm!important;max-width:none!important;min-width:0!important;height:296mm!important;padding:7mm 10mm!important;overflow:hidden!important;zoom:1!important;page-break-inside:avoid;break-inside:avoid}
   .rf-tbl th,.rf-tbl td{height:23px}
   .rf-tbl th{height:19px}
   .rf-rembox{height:62px;min-height:0;overflow:hidden}
@@ -139,11 +142,11 @@ function ViewRows({ d }) {
   });
 }
 
-// "+ Add row" (goods, max 9) and "+ Add comment" (unlimited)
+// "+ Add row" (goods, up to e.maxGoods) and "+ Add comment" (unlimited)
 function AddButtons({ e }) {
   return (
     <>
-      {e.goodsCount < 9 && <button type="button" className="rf-add" onClick={e.addRow}>+ Add row</button>}{' '}
+      {e.goodsCount < e.maxGoods && <button type="button" className="rf-add" onClick={e.addRow}>+ Add row</button>}{' '}
       <button type="button" className="rf-add" onClick={e.addComment}>+ Add comment</button>
     </>
   );
@@ -380,9 +383,10 @@ export default function RequestForm({ d, edit }) {
             <tr className="thick tot">
               <td colSpan={4}>(A) Total amount paid in advance :</td>
               <td className="r">BDT:</td>
-              <td className="r">{e && e.advanceEditable ? <input className="rt" value={e.pay.advancePaid} placeholder={fmt(d.total || 0)} onChange={P('advancePaid')} /> : fmt(d.aTotal || 0)}</td>
+              <td className="r">{e && e.advanceEditable ? <input className="rt" value={e.pay.advancePaid} placeholder={fmt(e.calc.total || 0)} onChange={P('advancePaid')} /> : fmt(d.aTotal || 0)}</td>
               <td colSpan={2} className="sm">(B) Total Resolution BDT:</td>
-              <td className="r">{fmt(d.rTotal || 0)}</td>
+              {/* blank on the Application form */}
+              <td className="r">{isApp ? '' : fmt(d.rTotal || 0)}</td>
             </tr>
             <tr className="tot">
               <td colSpan={5}>Net Payable/(refundable) after advance deduction</td>
