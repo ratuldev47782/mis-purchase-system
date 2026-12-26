@@ -71,6 +71,16 @@ export const PATCH = wrap(async (req, { params }) => {
       set.summaryManual = true;
     }
   }
+  // Update supplier invoice refs (multiple invoice no + amount) on application or resolution.
+  if (b.supplierInvoices !== undefined) {
+    const which = b.doc === 'resolution' ? 'resolution' : 'application';
+    if (which === 'resolution' && !bill.resolution) throw new HttpError(400, 'No resolution yet');
+    if (which === 'application' && !bill.application) throw new HttpError(400, 'No application yet');
+    const list = (Array.isArray(b.supplierInvoices) ? b.supplierInvoices : [])
+      .map((x) => ({ invoiceNo: String((x && x.invoiceNo) || '').trim(), amount: Number(x && x.amount) || 0 }))
+      .filter((x) => x.invoiceNo || x.amount > 0);
+    set[`${which}.supplierInvoices`] = list;
+  }
   set.updatedAt = new Date();
   await Bill.updateOne({ billNo }, { $set: set });
   return Response.json({ ok: true, bill: await Bill.findOne({ billNo }).lean() });

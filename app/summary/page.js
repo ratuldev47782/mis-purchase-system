@@ -22,6 +22,26 @@ const viewHref = (b) => '/bill/' + b.billNo;
 // Billing remark: the Resolution remark when there is one, otherwise the Application remark
 const remarkOf = (b) => (b.resolution && b.resolution.remarks) || (b.application && b.application.remarks) || '';
 
+// Supplier invoices added against Application / Resolution (can be multiple).
+const invoicesOf = (b) => {
+  const out = [];
+  const seen = new Set();
+  const push = (arr) => {
+    for (const x of (Array.isArray(arr) ? arr : [])) {
+      const no = String(x.invoiceNo || '').trim();
+      const amt = Number(x.amount) || 0;
+      if (!no && amt <= 0) continue;
+      const k = `${no}__${amt}`;
+      if (seen.has(k)) continue;
+      seen.add(k);
+      out.push({ no, amt });
+    }
+  };
+  push(b.application?.supplierInvoices);
+  push(b.resolution?.supplierInvoices);
+  return out;
+};
+
 // Split an item description into separate items at commas / new lines.
 // Commas inside brackets are kept, so "Toner 89 A (With Chip, Black)" stays one item.
 const splitItems = (s) => {
@@ -89,8 +109,19 @@ const LINK = 'font-medium text-teal-800 hover:underline';
 
 // column widths (sum = 100%) so the table always fits the screen: no horizontal scroll
 const COLS = [
-  'w-[3%]', 'w-[7%]', 'w-[9%]', 'w-[15%]', 'w-[8.5%]', 'w-[8%]',
-  'w-[8%]', 'w-[11%]', 'w-[11.5%]', 'w-[5%]', 'w-[6.5%]', 'w-[7.5%]',
+  'w-[3%]',  // SL
+  'w-[6.5%]', // Purchase Date
+  'w-[8%]',  // Supplier Name
+  'w-[13%]', // Item Description
+  'w-[7.5%]', // Amount
+  'w-[11%]', // Supplier Invoice / Amount
+  'w-[7%]',  // Department
+  'w-[7.5%]', // Application / Resolution
+  'w-[9.5%]', // Status
+  'w-[9%]',  // Remark
+  'w-[5%]',  // Purchase No
+  'w-[6%]',  // Due / Paid
+  'w-[7%]',  // Action
 ];
 
 export default function Summary() {
@@ -267,6 +298,27 @@ export default function Summary() {
   );
 
   const vRemark = (b) => <span className={WRAP}>{remarkOf(b)}</span>;
+
+  const vInvoices = (b) => {
+    const inv = invoicesOf(b);
+    if (!inv.length) return <span className="text-zinc-400">-</span>;
+    return (
+      <ul className="m-0 list-none space-y-0.5 p-0">
+        {inv.map((x, i) => (
+          <li key={i} className="flex items-baseline justify-between gap-2">
+            <span className={`min-w-0 ${WRAP}`}>{x.no || 'Invoice'}</span>
+            <span className="shrink-0 font-medium tabular-nums text-zinc-900">{fmt(x.amt)}</span>
+          </li>
+        ))}
+        {inv.length > 1 && (
+          <li className="flex items-baseline justify-between gap-2 border-t border-zinc-200 pt-0.5 text-[11px] text-zinc-600">
+            <span>Total</span>
+            <span className="tabular-nums font-semibold text-zinc-900">{fmt(inv.reduce((s, x) => s + x.amt, 0))}</span>
+          </li>
+        )}
+      </ul>
+    );
+  };
 
   const vDept = (b) => (isEd(b)
     ? <input className={IN} value={draft.department} onChange={up('department')} />
@@ -450,6 +502,7 @@ export default function Summary() {
               <th className={TH}>Supplier Name</th>
               <th className={TH}>Item Description</th>
               <th className={`${TH} text-right`}>Amount</th>
+              <th className={TH}>Supplier Invoice / Amount</th>
               <th className={TH}>Department</th>
               <th className={`${TH} text-center`}>Application / Resolution</th>
               <th className={TH}>Status</th>
@@ -463,7 +516,7 @@ export default function Summary() {
             {groups.map((g) => (
               <Fragment key={g.mk || 'none'}>
                 <tr className="table-row bg-zinc-100 print:break-inside-avoid">
-                  <td colSpan={12} className="table-cell border-b border-zinc-300 px-3 py-1.5 text-xs font-semibold text-zinc-700">
+                  <td colSpan={13} className="table-cell border-b border-zinc-300 px-3 py-1.5 text-xs font-semibold text-zinc-700">
                     <div className="flex justify-between gap-3">
                       <span>{monthName(g.mk)}</span>
                       <span className="font-medium tabular-nums text-zinc-500">
@@ -484,6 +537,7 @@ export default function Summary() {
                     <td className={`${TD} ${WRAP}`}>{b.supplierName}</td>
                     <td className={TD}>{vItem(b)}</td>
                     <td className={`${TD} text-right`}>{vAmount(b)}</td>
+                    <td className={TD}>{vInvoices(b)}</td>
                     <td className={TD}>{vDept(b)}</td>
                     <td className={`${TD} text-center`}>{vStage(b)}</td>
                     <td className={TD}>{vStatus(b)}</td>
@@ -504,7 +558,7 @@ export default function Summary() {
             ))}
             {!rows.length && (
               <tr className="table-row">
-                <td colSpan={12} className="table-cell px-4 py-12 text-center text-sm text-zinc-500">No bills found</td>
+                <td colSpan={13} className="table-cell px-4 py-12 text-center text-sm text-zinc-500">No bills found</td>
               </tr>
             )}
           </tbody>
@@ -517,7 +571,7 @@ export default function Summary() {
                 <td className="table-cell border-t border-zinc-300 px-2 py-2 text-right text-xs font-semibold tabular-nums text-zinc-900">
                   {fmt(sum(rows))}
                 </td>
-                <td colSpan={7} className="table-cell border-t border-zinc-300 px-2 py-2 text-xs font-semibold tabular-nums">
+                <td colSpan={8} className="table-cell border-t border-zinc-300 px-2 py-2 text-xs font-semibold tabular-nums">
                   <span className="text-red-700">Due: {fmt(sum(due))}</span>
                   <span className="mx-2.5 text-zinc-400">|</span>
                   <span className="text-teal-800">Paid: {fmt(sum(paid))}</span>
@@ -561,6 +615,7 @@ export default function Summary() {
                     <div className="col-span-2"><div className={lbl}>Item Description</div>{vItem(b)}</div>
                     <div><div className={lbl}>Amount</div>{vAmount(b)}</div>
                     <div><div className={lbl}>Department</div>{vDept(b)}</div>
+                    <div className="col-span-2"><div className={lbl}>Supplier Invoice / Amount</div>{vInvoices(b)}</div>
                     <div className="col-span-2"><div className={lbl}>Status</div>{vStatus(b)}</div>
                     <div className="col-span-2"><div className={lbl}>Remark</div>{vRemark(b)}</div>
                   </div>

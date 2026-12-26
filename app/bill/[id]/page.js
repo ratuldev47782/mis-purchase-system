@@ -146,10 +146,36 @@ const Row = ({ k, v, bold, strong }) => (
   </tr>
 );
 
-function DocBody({ d }) {
+function DocBody({ d, billNo, docKey, reload }) {
+  const [editing, setEditing] = useState(false);
+  const [rows, setRows] = useState([]);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState('');
+
+  useEffect(() => {
+    const inv = (d && Array.isArray(d.supplierInvoices) ? d.supplierInvoices : []);
+    setRows(inv.map((x) => ({ invoiceNo: x.invoiceNo || '', amount: x.amount ?? '' })));
+    setEditing(false); setMsg('');
+  }, [d, billNo]);
+
   if (!d) {
     return <div className="flex h-full items-center justify-center px-4 py-10 text-sm text-zinc-500">Not created yet</div>;
   }
+  const invoices = Array.isArray(d.supplierInvoices) ? d.supplierInvoices : [];
+  const invTotal = invoices.reduce((s, x) => s + (Number(x.amount) || 0), 0);
+
+  const setRow = (i, k, v) => setRows(rows.map((x, n) => (n === i ? { ...x, [k]: v } : x)));
+  const addRow = () => { setEditing(true); setRows([...rows, { invoiceNo: '', amount: '' }]); };
+  const delRow = (i) => setRows(rows.filter((_, n) => n !== i));
+  const save = async () => {
+    setBusy(true); setMsg('');
+    try {
+      await api('/api/bills/' + billNo, { method: 'PATCH', body: { doc: docKey, supplierInvoices: rows } });
+      setMsg('Saved'); setEditing(false); reload();
+    } catch (e) { setMsg(e.message); }
+    finally { setBusy(false); }
+  };
+
   const th = 'px-2 py-2 font-medium';
   return (
     <div className="h-full overflow-auto p-3">
@@ -179,7 +205,7 @@ function DocBody({ d }) {
       </table>
 
       <div className="mt-3 flex flex-wrap justify-between gap-3">
-        <div className="min-w-[200px] flex-1 text-sm text-zinc-700">
+        <div className="min-w-[220px] flex-1 text-sm text-zinc-700">
           {d.remarks && (
             <>
               <div className="text-xs font-medium text-zinc-500">Remarks</div>
@@ -193,6 +219,44 @@ function DocBody({ d }) {
               {d.budgetAccount && <div>Budget A/C: {d.budgetAccount}</div>}
             </div>
           )}
+
+          {/* Supplier invoices (multiple) */}
+          <div className="mt-3 rounded-md border border-zinc-300 bg-white p-2">
+            <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
+              <div className="text-xs font-semibold text-zinc-800">Supplier invoices / bills</div>
+              <div className="flex gap-1.5">
+                {!editing && <button type="button" className={SM_SEC} onClick={() => { setEditing(true); if (!rows.length) setRows([{ invoiceNo: '', amount: '' }]); }}>+ Add / Edit</button>}
+                {editing && <button type="button" className={SM_SEC} onClick={addRow}>+ Add row</button>}
+                {editing && <button type="button" className={SM_SEC} disabled={busy} onClick={save}>{busy ? 'Saving...' : 'Save'}</button>}
+                {editing && <button type="button" className={SM_SEC} disabled={busy} onClick={() => { setEditing(false); setRows(invoices.map((x) => ({ invoiceNo: x.invoiceNo || '', amount: x.amount ?? '' }))); setMsg(''); }}>Cancel</button>}
+              </div>
+            </div>
+            {!editing && invoices.length === 0 && <div className="text-[11px] text-zinc-500">No supplier invoice added yet.</div>}
+            {!editing && invoices.length > 0 && (
+              <table className="w-full text-[12px]">
+                <thead><tr className="border-b border-zinc-200 text-left text-zinc-500"><th className="py-1 pr-2 font-medium">#</th><th className="py-1 pr-2 font-medium">Invoice No</th><th className="py-1 text-right font-medium">Amount</th></tr></thead>
+                <tbody>
+                  {invoices.map((inv, i) => (
+                    <tr key={i} className="border-b border-zinc-100"><td className="py-1 pr-2 text-zinc-500">{i + 1}</td><td className="py-1 pr-2 text-zinc-800">{inv.invoiceNo || '-'}</td><td className="py-1 text-right tabular-nums text-zinc-900">{fmt(inv.amount)}</td></tr>
+                  ))}
+                </tbody>
+                <tfoot><tr><td colSpan={2} className="pt-1 font-medium text-zinc-700">Total</td><td className="pt-1 text-right font-semibold tabular-nums text-zinc-900">{fmt(invTotal)}</td></tr></tfoot>
+              </table>
+            )}
+            {editing && (
+              <div className="space-y-1.5">
+                {rows.map((r, i) => (
+                  <div key={i} className="grid grid-cols-[minmax(0,1fr)_7rem_auto] items-center gap-1.5">
+                    <input className="w-full rounded-md border border-zinc-300 px-2 py-1 text-xs text-zinc-900 outline-none focus:border-teal-700" placeholder={`Invoice no ${i + 1}`} value={r.invoiceNo} onChange={(e) => setRow(i, 'invoiceNo', e.target.value)} />
+                    <input className="w-full rounded-md border border-zinc-300 px-2 py-1 text-xs text-zinc-900 outline-none focus:border-teal-700" type="number" min="0" step="0.01" placeholder="Amount" value={r.amount} onChange={(e) => setRow(i, 'amount', e.target.value)} />
+                    <button type="button" className="text-[11px] font-medium text-red-700 hover:underline" onClick={() => delRow(i)}>Remove</button>
+                  </div>
+                ))}
+                <div className="text-[11px] text-zinc-600">Total: <span className="font-semibold tabular-nums text-zinc-900">{fmt(rows.reduce((s, x) => s + (Number(x.amount) || 0), 0))}</span></div>
+              </div>
+            )}
+            {msg && <div className="mt-1 text-[11px] text-zinc-600">{msg}</div>}
+          </div>
         </div>
 
         <table className="self-start rounded-md border border-zinc-300 bg-zinc-50 text-[13px]">
@@ -215,6 +279,7 @@ function DocBody({ d }) {
 function Panel({ bill, category, label, accent, doc, reload }) {
   const [tab, setTab] = useState('scan');
   const count = (bill.files || []).filter((f) => f.category === category).length;
+  const invCount = (doc && Array.isArray(doc.supplierInvoices) ? doc.supplierInvoices : []).length;
   const tabBtn = (key, text) => (
     <button
       type="button"
@@ -231,14 +296,14 @@ function Panel({ bill, category, label, accent, doc, reload }) {
         <div className="flex items-center gap-2">
           <div className="flex gap-0.5 rounded-md border border-white/30 p-0.5">
             {tabBtn('scan', `Scan (${count})`)}
-            {tabBtn('details', 'Details')}
+            {tabBtn('details', `Details${invCount ? ` · Inv ${invCount}` : ''}`)}
           </div>
         </div>
       </div>
       <div className="min-h-0 flex-1">
         {tab === 'scan'
           ? <ScanBody bill={bill} category={category} reload={reload} />
-          : <DocBody d={doc} />}
+          : <DocBody d={doc} billNo={bill.billNo} docKey={category} reload={reload} />}
       </div>
     </section>
   );

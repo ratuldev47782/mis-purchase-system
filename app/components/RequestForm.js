@@ -6,6 +6,11 @@
 //
 // Comment rows (row.c / item.isComment): one merged cell (Particulars -> last column) with multi-line
 // text. No unit, qty, U/P, amount.
+//
+// Application form: "Total Amount : BDT" shows nothing after BDT (no amount, no words).
+// Resolution form: "Total Amount : BDT <amount> (<amount in words>)".
+// "Net Payable/(refundable) after advance deduction" is always blank (Application and Resolution).
+// Cashier copy "Amount USD/BDT" is always the total of the Application or Resolution being shown.
 'use client';
 import { useEffect, useRef } from 'react';
 import { fmt, numberToWords } from '@/lib/calc';
@@ -15,6 +20,8 @@ export { paperFromBill, paperRows, dmy } from '@/lib/paper';
 
 const CSS = `
 .rf-wrap{overflow-x:auto;padding:4px}
+.rf-wrap.rf-view{overflow:visible}
+.rf-view .rf-sheet{width:210mm;max-width:none;min-width:0;height:297mm;padding:7mm 10mm;margin:0 auto;overflow:hidden}
 .rf-sheet{font-family:'Times New Roman',Times,serif;color:#000;background:#fff;width:100%;max-width:210mm;min-width:780px;margin:0 auto;padding:10mm;font-size:13px;border:1px solid #bbb;box-shadow:0 2px 10px rgba(0,0,0,.12);-webkit-print-color-adjust:exact;print-color-adjust:exact}
 .rf-sheet *{box-sizing:border-box}
 .rf-sheet b,.rf-sheet .b{font-weight:700}
@@ -83,15 +90,20 @@ const CSS = `
 .rf-xt select{width:80px;flex:none}
 .rf-xt input[type=text]{width:50px;border-bottom:1px solid #00f!important}
 @media print{
+  /* print ONLY the sheet, pinned to the page corner, whatever layout / scroll boxes surround it */
+  html,body{background:#fff!important;margin:0!important;padding:0!important;width:210mm!important;height:296mm!important;overflow:hidden!important}
+  body *{visibility:hidden!important}
+  .rf-sheet,.rf-sheet *{visibility:visible!important}
+  *:has(> .rf-wrap),*:has(.rf-sheet){overflow:visible!important}
   .noprint{display:none!important}
-  .rf-wrap{padding:0;overflow:visible}
-  .rf-sheet{border:0;box-shadow:none;max-width:none;min-width:0;width:100%;padding:0;page-break-inside:avoid;break-inside:avoid}
+  .rf-wrap{padding:0!important;margin:0!important;overflow:visible!important}
+  .rf-sheet{position:fixed!important;left:0!important;top:0!important;border:0!important;box-shadow:none!important;width:210mm!important;max-width:none!important;min-width:0!important;height:296mm!important;margin:0!important;padding:7mm 10mm!important;overflow:hidden!important;zoom:1!important;page-break-inside:avoid;break-inside:avoid}
   .rf-tbl th,.rf-tbl td{height:23px}
   .rf-tbl th{height:19px}
   .rf-rembox{height:62px;min-height:0;overflow:hidden}
   .rf-add,.rf-x{display:none!important}
-  @page{size:A4 portrait;margin:7mm}
-  body{background:#fff!important}
+  ::-webkit-scrollbar{display:none!important}
+  @page{size:A4 portrait;margin:0}
 }
 `;
 
@@ -226,29 +238,70 @@ function EditRows({ d, e }) {
 
 export default function RequestForm({ d, edit }) {
   const e = edit || null;
-  const sheet = useRef(null);
 
-  // Print: if the form is taller than one A4 page, shrink it so it always fits on ONE page
+  const inner = useRef(null);
+  const sheet = useRef(null);
+  const wrap = useRef(null);
+  const view = !e;
+
+  // Always fit ONE A4 page: if the content is taller than the page, shrink it (zoom on the inner box).
+  // Read only (print / view) page: fitted on screen too, so the preview is exactly one A4 sheet, no scrolling.
   useEffect(() => {
+    const pageH = ((296 - 14) * 96) / 25.4; // A4 height minus 7mm top/bottom padding, in px
+    const CW = ((210 - 20) * 96) / 25.4; // A4 width minus 10mm left/right padding, in px
+    const clear = () => { const el = inner.current; if (el) { el.style.transform = ''; el.style.width = ''; el.style.transformOrigin = ''; } };
+    // shrink with transform (not zoom) so the content always keeps exactly the page width
     const fit = () => {
-      const el = sheet.current; if (!el) return;
-      el.style.zoom = '';
-      const cs = getComputedStyle(el);
-      const content = el.scrollHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
-      const pageH = ((297 - 14) * 96) / 25.4; // A4 height minus 7mm top/bottom margins, in px
-      if (content > pageH) el.style.zoom = String(Math.max(0.35, (pageH / content) * 0.97));
+      const el = inner.current; if (!el) return;
+      clear();
+      el.style.width = CW + 'px';
+      const h = el.scrollHeight;
+      if (h > pageH) {
+        const z = Math.max(0.35, (pageH / h) * 0.985);
+        el.style.width = CW / z + 'px'; // after scaling by z this is exactly CW wide
+        el.style.transformOrigin = 'top left';
+        el.style.transform = 'scale(' + z + ')';
+      }
     };
-    const reset = () => { if (sheet.current) sheet.current.style.zoom = ''; };
-    window.addEventListener('beforeprint', fit);
-    window.addEventListener('afterprint', reset);
+    // screen preview (read only page): scale the whole A4 sheet so it fits the window, no scroll bars
+    const screenFit = () => {
+      const sh = sheet.current; const w = wrap.current; if (!sh || !w) return;
+      sh.style.zoom = '';
+      const aw = Math.min(w.clientWidth, window.innerWidth - 24) - 8;
+      const ah = window.innerHeight - 90;
+      const z = Math.min(1, aw / sh.offsetWidth, ah / sh.offsetHeight);
+      if (z < 1) sh.style.zoom = String(Math.max(0.3, z));
+    };
+    const all = () => { fit(); screenFit(); };
+    const beforePrint = () => { if (sheet.current) sheet.current.style.zoom = ''; fit(); };
+    const afterPrint = () => (view ? all() : clear());
+    window.addEventListener('beforeprint', beforePrint);
+    window.addEventListener('afterprint', afterPrint);
+    let t;
+    if (view) {
+      all();
+      t = setTimeout(all, 300); // after logo / fonts are loaded
+      window.addEventListener('load', all);
+      window.addEventListener('resize', screenFit);
+      if (document.fonts && document.fonts.ready) document.fonts.ready.then(all);
+    }
     return () => {
-      window.removeEventListener('beforeprint', fit);
-      window.removeEventListener('afterprint', reset);
+      clearTimeout(t);
+      window.removeEventListener('beforeprint', beforePrint);
+      window.removeEventListener('afterprint', afterPrint);
+      window.removeEventListener('load', all);
+      window.removeEventListener('resize', screenFit);
     };
-  }, []);
+  }, [view, d]);
 
   const lock = !!(e && e.lock);
-  const words = numberToWords(d.total || 0);
+  // Application form = editing the application side, or a saved bill that has no resolution yet
+  const isApp = e ? e.side === 'application' : !d.hasR;
+  // Resolution only: the real total (and its words). Application shows nothing after "BDT".
+  const shownTotal = d.total || 0;
+  // Cashier copy amount = total of the form being edited / viewed (Application total or Resolution total)
+  const cashAmount = e ? e.calc.total : d.total;
+  const words = numberToWords(shownTotal);
   const nrb = d.nrb || { n: 'Y', r: 'Y', b: 'Y' };
   const F = (k) => (ev) => e.setHead({ ...e.head, [k]: ev.target.value });
   const P = (k) => (ev) => e.setPay({ ...e.pay, [k]: ev.target.value });
@@ -267,9 +320,10 @@ export default function RequestForm({ d, edit }) {
   );
 
   return (
-    <div className="rf-wrap">
+    <div className={view ? 'rf-wrap rf-view' : 'rf-wrap'} ref={wrap}>
       <style>{CSS}</style>
       <div className="rf-sheet" ref={sheet}>
+        <div ref={inner}>
         {/* ---------- header ---------- */}
         <div className="rf-top">
           <div className="rf-co">
@@ -303,7 +357,16 @@ export default function RequestForm({ d, edit }) {
           {nrbBox('r', "R (Right Time & Right Q'ty?)")}<span className="sp" />
           {nrbBox('b', 'B (Best Price?)')}
         </div>
-        <div className="rf-total">Total Amount : BDT {fmt(d.total || 0)}<span className="w">({words})</span></div>
+
+        {/* Application: just "Total Amount : BDT" (no number, no words). Resolution: amount + words */}
+        <div className="rf-total">
+          Total Amount : BDT
+          {!isApp && (
+            <>
+              {' '}{fmt(shownTotal)}<span className="w">({words})</span>
+            </>
+          )}
+        </div>
 
         {/* ---------- table ---------- */}
         <table className="rf-tbl">
@@ -323,9 +386,10 @@ export default function RequestForm({ d, edit }) {
             </tr>
             <tr className="tot">
               <td colSpan={5}>Net Payable/(refundable) after advance deduction</td>
-              <td className="r">{d.netApp == null ? '' : fmt(d.netApp)}</td>
+              {/* always blank, for both Application and Resolution */}
+              <td className="r" />
               <td className="r">(A-B)</td><td className="r">BDT:</td>
-              <td className="r">{fmt(d.netRes || 0)}</td>
+              <td className="r" />
             </tr>
           </tbody>
         </table>
@@ -372,11 +436,12 @@ export default function RequestForm({ d, edit }) {
         <div className="rf-cash">
           <div className="row"><span style={{ fontSize: 13 }}>REQUEST FOR PAYMENT (for Cashier)</span><span>No: <span className="rf-no" style={{ padding: 0 }}><span>MIS- {d.billNo}</span></span></span></div>
           <div className="row"><span>Payment Received in ADVANCE:</span><span style={{ display: 'flex', gap: 6, alignItems: 'baseline' }}>Expected settle Date: <span className="rf-u" style={{ minWidth: 150, display: 'inline-block' }}>{e ? dmy(e.pay.settleDate) : dmy(d.settleDate)}</span></span></div>
-          <div className="ind"><span className="k">Amount</span><span>USD/BDT</span><span className="u">BDT {fmt(d.aTotal || 0)}</span></div>
+          <div className="ind"><span className="k">Amount</span><span>USD/BDT</span><span className="u">BDT {fmt(cashAmount || 0)}</span></div>
           <div className="ind"><span className="k">Date</span><span className="u" /></div>
           <div className="ind"><span className="k">Recipient Signature</span><span className="u" /></div>
           <div className="ind"><span className="k">Recipient Name</span><span className="u">{e ? e.head.applicantName : d.applicantName}</span></div>
           <div className="rf-foot" style={{ margin: '6px 0 0' }}><img src="/hkd-logo.png" alt="" />HKD Group</div>
+        </div>
         </div>
       </div>
     </div>

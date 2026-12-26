@@ -29,16 +29,21 @@ const QTY_COL = 'w-[2.1%]';
 const AMT_COL = 'w-[4.28%]';
 
 /*
-  Print CSS
-  - A4 landscape, 90% scale
+  Print CSS  (A4 landscape = 297 x 210mm)
+  - Margins 6mm -> usable area 285 x 198mm. No zoom: the column widths already sum to ~100%,
+    so the sheet fills the full page width.
   - Parent layout (sidebar / h-screen / overflow-auto wrappers) was clipping the print to the
     first page. We reset height/overflow/position on EVERY ancestor of .ledger-print so the
     browser can paginate the whole table into 2+ pages.
-  - Sidebar / nav / header outside the ledger are hidden.
-  - Rows never split across pages, table header repeats on every page.
+  - Everything next to the ledger (sidebar / nav / header / footer, any tag) is hidden.
+  - Fixed row height, rows never split across pages, table header repeats on every page.
 */
 const PRINT_CSS = `
-@page { size: A4 landscape; margin: 6mm; }
+@page {
+  size: A4 landscape;
+  margin: 6mm 6mm 9mm 6mm;
+  @bottom-right { content: "Page " counter(page) " of " counter(pages); font-size: 8px; color: #444; }
+}
 
 @media print {
   html, body {
@@ -47,9 +52,11 @@ const PRINT_CSS = `
     max-height: none !important;
     overflow: visible !important;
     background: #fff !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
   }
 
-  /* every ancestor of the ledger: no fixed height, no clipping, no sticky/fixed/flex-grid trap */
+  /* every ancestor of the ledger: no fixed height / clipping / flex-grid trap */
   *:has(.ledger-print) {
     height: auto !important;
     min-height: 0 !important;
@@ -62,27 +69,46 @@ const PRINT_CSS = `
     padding: 0 !important;
     border: 0 !important;
     box-shadow: none !important;
+    width: auto !important;
   }
 
-  /* hide app chrome that is not part of the ledger */
-  body :is(aside, nav, header, footer):not(.ledger-print *) { display: none !important; }
+  /* hide EVERYTHING next to the ledger (sidebar, topbar, footer... any tag) */
+  *:has(.ledger-print) > :not(:has(.ledger-print)):not(.ledger-print) {
+    display: none !important;
+  }
 
   .ledger-print {
-    zoom: 0.9;
+    width: 100% !important;
+    max-width: none !important;
     height: auto !important;
     overflow: visible !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
   }
+  .ledger-print > div { min-height: 0 !important; }
 
-  /* no sticky inside the sheet when printing */
+  /* the sheet */
+  .ledger-print table {
+    width: 100% !important;
+    table-layout: fixed !important;
+    font-size: 7px !important;
+    line-height: 1.15 !important;
+    page-break-inside: auto;
+  }
   .ledger-print table,
-  .ledger-print table * {
-    position: static !important;
-  }
+  .ledger-print table * { position: static !important; }
 
-  .ledger-print table { page-break-inside: auto; }
-  .ledger-print thead { display: table-header-group; }   /* repeat header on page 2 */
+  .ledger-print th,
+  .ledger-print td {
+    padding: 0.35mm 0.6mm !important;
+    overflow: hidden;
+  }
+  .ledger-print tbody td { height: 4.4mm; vertical-align: middle; }
+  .ledger-print td.tabular-nums { white-space: nowrap; }
+
+  .ledger-print thead { display: table-header-group; }  /* repeat header on every page */
   .ledger-print tfoot { display: table-footer-group; }
-  .ledger-print tr { break-inside: avoid; page-break-inside: avoid; }
+  .ledger-print tr    { break-inside: avoid; page-break-inside: avoid; }
 }
 `;
 
@@ -134,7 +160,7 @@ export default function Ledger() {
 
   return (
     <div className="ledger-print w-full min-w-0 [&_*]:font-[family-name:var(--font-poppins)]">
-      {/* paper size + 90% print scale + multi-page print fix */}
+      {/* paper size + print layout + multi-page print fix */}
       <style>{PRINT_CSS}</style>
 
       {/* Title + controls in one compact row */}
@@ -177,7 +203,7 @@ export default function Ledger() {
       <div className="mb-1.5 overflow-hidden rounded-t-md border-b-2 border-[#1F3864] [print-color-adjust:exact] print:mb-1 print:rounded-none">
         <div className="flex items-center justify-center gap-2 bg-[#DCE6F1] py-1 print:py-0.5">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/HKD_LOGO.png" alt="HKD" className="h-9 w-auto print:h-8" />
+          <img src="/HKD_LOGO.png" alt="HKD" className="h-9 w-auto print:h-7" />
           <span className="text-base font-bold leading-tight text-[#1F3864] print:text-[14px]">
             HKD Outdoor Innovations Limited
           </span>
@@ -192,7 +218,7 @@ export default function Ledger() {
 
       {/* ===== Desktop / print: full 12-month sheet, always fits the screen ===== */}
       <div className="hidden border border-slate-400 bg-white text-black [print-color-adjust:exact] lg:block lg:min-h-[calc(100vh-190px)] print:block print:min-h-0 print:border-0">
-        <table className="w-full table-fixed border-separate border-spacing-0 border-l border-t border-black font-[family-name:var(--font-poppins)] text-[9.5px] leading-tight xl:text-[10.5px] 2xl:text-xs print:text-[7px]">
+        <table className="w-full table-fixed border-separate border-spacing-0 border-l border-t border-black font-[family-name:var(--font-poppins)] text-[9.5px] leading-tight xl:text-[10.5px] 2xl:text-xs">
           <colgroup>
             {FIRST_COLS.map((w) => <col key={w} className={w} />)}
             {[...Array(L.months.length + 1)].map((_, i) => [

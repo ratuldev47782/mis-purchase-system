@@ -109,6 +109,15 @@ const fileSchema = new Schema(
 );
 
 // application.js / resolution.js: numbers come from lib/calc, money in BDT
+// supplierInvoices: multiple supplier invoice/bill references against this document.
+const invoiceSchema = new Schema(
+  {
+    invoiceNo: { type: String, default: '' },
+    amount: { type: Number, default: 0 },
+  },
+  { _id: false }
+);
+
 const billDocSchema = new Schema(
   {
     items: { type: [itemSchema], default: [] },
@@ -124,6 +133,7 @@ const billDocSchema = new Schema(
     settleDate: { type: String, default: '' },
     budgetAccount: { type: String, default: '' },
     budgetRemaining: { type: String, default: '' },
+    supplierInvoices: { type: [invoiceSchema], default: [] },
   },
   { _id: false }
 );

@@ -150,6 +150,12 @@ function BillForm({ kind, bill, suppliers, categories, applicants, nextBillNo, r
   const [ait, setAit] = useState(!!(src && src.ait && src.ait.on));
   const [vat, setVat] = useState(extraInit(src && src.vat));
   const [tax, setTax] = useState(extraInit(src && src.tax));
+  // multiple supplier invoice no + amount against this application/resolution
+  const [invoices, setInvoices] = useState(
+    src && Array.isArray(src.supplierInvoices) && src.supplierInvoices.length
+      ? src.supplierInvoices.map((x) => ({ invoiceNo: x.invoiceNo || '', amount: x.amount ?? '' }))
+      : []
+  );
 
   const [remarks, setRemarks] = useState(bill && kind === 'resolutionA' ? bill.resolution?.remarks || '' : src?.remarks || '');
 
@@ -164,6 +170,9 @@ function BillForm({ kind, bill, suppliers, categories, applicants, nextBillNo, r
   const setItem = (i, k, v) => setItems(items.map((it, n) => (n === i ? { ...it, [k]: v } : it)));
   const H = (k) => (e) => setHead({ ...head, [k]: e.target.value });
   const goodsCount = items.filter((i) => !i.isComment).length;
+  const setInv = (i, k, v) => setInvoices(invoices.map((x, n) => (n === i ? { ...x, [k]: v } : x)));
+  const addInv = () => setInvoices([...invoices, { invoiceNo: '', amount: '' }]);
+  const delInv = (i) => setInvoices(invoices.filter((_, n) => n !== i));
 
   const addSupplier = async (e) => {
     if (e.target.value !== '__new') return H('supplierId')(e);
@@ -180,7 +189,7 @@ function BillForm({ kind, bill, suppliers, categories, applicants, nextBillNo, r
       const r = await api('/api/bills', {
         method: 'POST', body: {
           kind, billNo: kind === 'resolutionA' ? undefined : bill?.billNo, parentBillNo: kind === 'resolutionA' ? bill.billNo : undefined,
-          head, doc: { items, ait: { on: ait }, vat, tax, remarks }, pay
+          head, doc: { items, ait: { on: ait }, vat, tax, remarks, supplierInvoices: invoices }, pay
         }
       });
       router.push('/bill/' + r.bill.billNo);
@@ -286,6 +295,44 @@ function BillForm({ kind, bill, suppliers, categories, applicants, nextBillNo, r
                 </div>
               )))}
             </div>
+          </div>
+
+          {/* supplier invoices/bills against this application or resolution */}
+          <div className="rounded-md border border-zinc-300 bg-zinc-50 p-2">
+            <div className="mb-1.5 flex items-center justify-between gap-2">
+              <div className={TITLE}>Supplier invoices (bill no & amount)</div>
+              <button type="button" className={BTN_SM} onClick={addInv}>+ Add</button>
+            </div>
+            {invoices.length === 0 && (
+              <div className="text-[11px] text-zinc-500">No invoice added. You can add multiple invoices and amounts.</div>
+            )}
+            <div className="space-y-1.5">
+              {invoices.map((inv, i) => (
+                <div key={i} className="grid grid-cols-[minmax(0,1fr)_6.5rem_auto] items-center gap-1.5">
+                  <input
+                    className={INPUT.replace('mt-1 ', '')}
+                    placeholder={`Invoice no ${i + 1}`}
+                    value={inv.invoiceNo}
+                    onChange={(e) => setInv(i, 'invoiceNo', e.target.value)}
+                  />
+                  <input
+                    className={INPUT.replace('mt-1 ', '')}
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    placeholder="Amount"
+                    value={inv.amount}
+                    onChange={(e) => setInv(i, 'amount', e.target.value)}
+                  />
+                  <button type="button" className="text-xs font-medium text-red-700 hover:underline" onClick={() => delInv(i)} title="Remove">Remove</button>
+                </div>
+              ))}
+            </div>
+            {invoices.length > 0 && (
+              <div className="mt-1.5 text-[11px] text-zinc-600">
+                Total: <span className="font-semibold tabular-nums text-zinc-900">{fmt(invoices.reduce((s, x) => s + n0(x.amount), 0))}</span>
+              </div>
+            )}
           </div>
 
           {!lockHead && (
