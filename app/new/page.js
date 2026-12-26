@@ -150,10 +150,10 @@ function BillForm({ kind, bill, suppliers, categories, applicants, nextBillNo, r
   const [ait, setAit] = useState(!!(src && src.ait && src.ait.on));
   const [vat, setVat] = useState(extraInit(src && src.vat));
   const [tax, setTax] = useState(extraInit(src && src.tax));
-  // multiple supplier invoice no + amount against this application/resolution
+  // multiple supplier invoice no + date + amount against this application/resolution
   const [invoices, setInvoices] = useState(
     src && Array.isArray(src.supplierInvoices) && src.supplierInvoices.length
-      ? src.supplierInvoices.map((x) => ({ invoiceNo: x.invoiceNo || '', amount: x.amount ?? '' }))
+      ? src.supplierInvoices.map((x) => ({ invoiceNo: x.invoiceNo || '', invoiceDate: x.invoiceDate || '', amount: x.amount ?? '' }))
       : []
   );
 
@@ -183,7 +183,7 @@ function BillForm({ kind, bill, suppliers, categories, applicants, nextBillNo, r
   const H = (k) => (e) => setHead({ ...head, [k]: e.target.value });
   const goodsCount = items.filter((i) => !i.isComment).length;
   const setInv = (i, k, v) => setInvoices(invoices.map((x, n) => (n === i ? { ...x, [k]: v } : x)));
-  const addInv = () => setInvoices([...invoices, { invoiceNo: '', amount: '' }]);
+  const addInv = () => setInvoices([...invoices, { invoiceNo: '', invoiceDate: '', amount: '' }]);
   const delInv = (i) => setInvoices(invoices.filter((_, n) => n !== i));
 
   const addSupplier = async (e) => {
@@ -312,11 +312,11 @@ function BillForm({ kind, bill, suppliers, categories, applicants, nextBillNo, r
           {/* supplier invoices/bills against this application or resolution */}
           <div className="rounded-md border border-zinc-300 bg-zinc-50 p-2">
             <div className="mb-1.5 flex items-center justify-between gap-2">
-              <div className={TITLE}>Supplier invoices (bill no & amount)</div>
+              <div className={TITLE}>Supplier invoices (bill no, date & amount)</div>
               <button type="button" className={BTN_SM} onClick={addInv}>+ Add</button>
             </div>
             {invoices.length === 0 && (
-              <div className="text-[11px] text-zinc-500">No invoice added. You can add multiple invoices and amounts.</div>
+              <div className="text-[11px] text-zinc-500">No invoice added. You can add multiple invoices with date and amount.</div>
             )}
             <div className="space-y-2">
               {invoices.map((inv, i) => (
@@ -328,9 +328,17 @@ function BillForm({ kind, bill, suppliers, categories, applicants, nextBillNo, r
                     value={inv.invoiceNo}
                     onChange={(e) => setInv(i, 'invoiceNo', e.target.value)}
                   />
-                  <div className="mt-2 flex items-center gap-2">
+                  <div className="mt-2 grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] items-center gap-2">
                     <input
-                      className={`${INPUT.replace('mt-1 ', '')} flex-1 text-right tabular-nums`}
+                      className={INPUT.replace('mt-1 ', '')}
+                      type="date"
+                      aria-label={`Invoice date ${i + 1}`}
+                      title="Invoice date"
+                      value={inv.invoiceDate}
+                      onChange={(e) => setInv(i, 'invoiceDate', e.target.value)}
+                    />
+                    <input
+                      className={`${INPUT.replace('mt-1 ', '')} text-right tabular-nums`}
                       type="number"
                       inputMode="decimal"
                       min="0"

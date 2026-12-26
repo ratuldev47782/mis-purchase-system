@@ -29,12 +29,13 @@ const invoicesOf = (b) => {
   const push = (arr) => {
     for (const x of (Array.isArray(arr) ? arr : [])) {
       const no = String(x.invoiceNo || '').trim();
+      const date = String(x.invoiceDate || '').trim();
       const amt = Number(x.amount) || 0;
-      if (!no && amt <= 0) continue;
-      const k = `${no}__${amt}`;
+      if (!no && !date && amt <= 0) continue;
+      const k = `${no}__${date}__${amt}`;
       if (seen.has(k)) continue;
       seen.add(k);
-      out.push({ no, amt });
+      out.push({ no, date, amt });
     }
   };
   push(b.application?.supplierInvoices);
@@ -114,7 +115,7 @@ const COLS = [
   'w-[8%]',  // Supplier Name
   'w-[13%]', // Item Description
   'w-[7.5%]', // Amount
-  'w-[11%]', // Supplier Invoice / Amount
+  'w-[11%]', // Supplier Invoice / Date / Amount
   'w-[7%]',  // Department
   'w-[7.5%]', // Application / Resolution
   'w-[9.5%]', // Status
@@ -306,7 +307,10 @@ export default function Summary() {
       <ul className="m-0 list-none space-y-0.5 p-0">
         {inv.map((x, i) => (
           <li key={i} className="flex items-baseline justify-between gap-2">
-            <span className={`min-w-0 ${WRAP}`}>{x.no || 'Invoice'}</span>
+            <span className={`min-w-0 ${WRAP}`}>
+              {x.no || 'Invoice'}
+              {x.date && <span className="block text-[10.5px] tabular-nums text-zinc-500">{formatDate(x.date)}</span>}
+            </span>
             <span className="shrink-0 font-medium tabular-nums text-zinc-900">{fmt(x.amt)}</span>
           </li>
         ))}
@@ -502,7 +506,7 @@ export default function Summary() {
               <th className={TH}>Supplier Name</th>
               <th className={TH}>Item Description</th>
               <th className={`${TH} text-right`}>Amount</th>
-              <th className={TH}>Supplier Invoice / Amount</th>
+              <th className={TH}>Supplier Invoice / Date / Amount</th>
               <th className={TH}>Department</th>
               <th className={`${TH} text-center`}>Application / Resolution</th>
               <th className={TH}>Status</th>
@@ -615,7 +619,7 @@ export default function Summary() {
                     <div className="col-span-2"><div className={lbl}>Item Description</div>{vItem(b)}</div>
                     <div><div className={lbl}>Amount</div>{vAmount(b)}</div>
                     <div><div className={lbl}>Department</div>{vDept(b)}</div>
-                    <div className="col-span-2"><div className={lbl}>Supplier Invoice / Amount</div>{vInvoices(b)}</div>
+                    <div className="col-span-2"><div className={lbl}>Supplier Invoice / Date / Amount</div>{vInvoices(b)}</div>
                     <div className="col-span-2"><div className={lbl}>Status</div>{vStatus(b)}</div>
                     <div className="col-span-2"><div className={lbl}>Remark</div>{vRemark(b)}</div>
                   </div>

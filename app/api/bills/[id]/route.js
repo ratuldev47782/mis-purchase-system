@@ -77,8 +77,12 @@ export const PATCH = wrap(async (req, { params }) => {
     if (which === 'resolution' && !bill.resolution) throw new HttpError(400, 'No resolution yet');
     if (which === 'application' && !bill.application) throw new HttpError(400, 'No application yet');
     const list = (Array.isArray(b.supplierInvoices) ? b.supplierInvoices : [])
-      .map((x) => ({ invoiceNo: String((x && x.invoiceNo) || '').trim(), amount: Number(x && x.amount) || 0 }))
-      .filter((x) => x.invoiceNo || x.amount > 0);
+      .map((x) => ({
+        invoiceNo: String((x && x.invoiceNo) || '').trim(),
+        invoiceDate: String((x && x.invoiceDate) || '').trim(),
+        amount: Number(x && x.amount) || 0,
+      }))
+      .filter((x) => x.invoiceNo || x.invoiceDate || x.amount > 0);
     set[`${which}.supplierInvoices`] = list;
   }
   set.updatedAt = new Date();

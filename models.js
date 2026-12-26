@@ -113,6 +113,7 @@ const fileSchema = new Schema(
 const invoiceSchema = new Schema(
   {
     invoiceNo: { type: String, default: '' },
+    invoiceDate: { type: String, default: '' }, // 'YYYY-MM-DD'
     amount: { type: Number, default: 0 },
   },
   { _id: false }
